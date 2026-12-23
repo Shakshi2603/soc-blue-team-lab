@@ -1,6 +1,6 @@
 # Active Directory Attack Investigations
 
-This directory contains five controlled investigations performed in the isolated `SOC.LAB` VirtualBox environment. The sequence demonstrates how an attacker can move from domain discovery to credential access and lateral movement, and how defenders can use Windows telemetry and SIEM detections to investigate the activity.
+This directory contains five controlled investigations performed in the isolated `SOC.LAB` VirtualBox environment. The sequence demonstrates how an attacker can move from domain discovery to credential access and lateral movement, and how defenders can use Windows telemetry and SIEM queries to investigate the activity, while distinguishing observed results from proposed detection logic.
 
 ## Lab environment
 
@@ -27,7 +27,7 @@ All names, addresses, accounts, and credentials in these reports are synthetic l
 
 ## Investigation workflow
 
-The reports document the relevant attack simulation, observed telemetry, detection logic, evidence, and defensive recommendations where available. They are practical lab exercises, not claims of production incident response experience.
+The reports document the relevant attack simulation, observed telemetry, Splunk investigations, evidence, proposed detection logic where applicable, and defensive recommendations. Proposed rules are labelled separately from detections actually validated in the lab. They are practical lab exercises, not claims of production incident response experience.
 
 ## Important distinctions
 
