@@ -49,6 +49,31 @@
     <group>windows_security</group>
   </rule>
 
+  <!--
+    PROPOSED WAZUH RULE — NOT VALIDATED IN THIS LAB.
+    Retained as detection-engineering draft logic; do not describe as deployed or fired.
+  -->
+  <!-- Proposed AS-REP Roasting indicator -->
+  <rule id="100030" level="10">
+    <if_sid>60103</if_sid>
+    <field name="win.system.eventID">^4768$</field>
+    <field name="win.eventdata.preAuthType">^0$</field>
+    <field name="win.eventdata.targetUserName">!.*\\$</field>
+    <description>AD Security: Possible AS-REP Roasting indicator - Kerberos TGT requested without pre-authentication for a user account.</description>
+    <group>credential_access,mitre_t1558.004</group>
+  </rule>
+
+  <!-- Proposed RDP brute-force threshold -->
+  <rule id="100031" level="10">
+    <if_sid>60100, 60101, 60103</if_sid>
+    <field name="win.system.eventID">^4625$</field>
+    <field name="win.eventdata.logonType">^10$</field>
+    <frequency>10</frequency>
+    <timeframe>60</timeframe>
+    <description>Security Alert: Possible RDP brute-force activity - 10 or more failed Remote Desktop logons within 60 seconds.</description>
+    <group>brute_force,mitre_t1110.001</group>
+  </rule>
+
   <rule id="100040" level="10" frequency="15" timeframe="30">
     <if_matched_sid>31100</if_matched_sid>
     <same_source_ip />
