@@ -12,7 +12,7 @@
 
 A simulated attacker launched a dictionary-based brute force attack against the Domain Administrator account over RDP (TCP port 3389) on DC01.SOC.LAB (192.168.10.10) using Hydra with the `rockyou.txt` wordlist. The attack generated 14.3 million login attempts in rapid succession, producing a high-volume spike of Event ID 4625 (Failed Logon, Logon Type 10) on the domain controller within a 60-second window.
 
-An RDP brute force is a threshold-based attack that generates hundreds of SIEM alerts in seconds. This investigation demonstrates the opposite detection philosophy: instead of hunting for a single anomalous event, the defender identifies an unmistakable volume spike and correlates it with a single source IP. The attack was detected via a custom Wazuh rule (ID 100031) triggering on 10+ failed Logon Type 10 events within 60 seconds, and confirmed in Splunk via a failure count aggregation query.
+An RDP brute force is a threshold-based attack that generates hundreds of SIEM alerts in seconds. This investigation demonstrates the opposite detection philosophy: instead of hunting for a single anomalous event, the defender identifies an unmistakable volume spike and correlates it with a single source IP. Splunk showed a spike in Event ID 4625 failures with Logon Type 10 from `192.168.10.5` against `Administrator`. The proposed Wazuh rule shown below was not validated as an active alert in this lab.
 
 ## 2. Timeline of Events
 
@@ -21,7 +21,7 @@ An RDP brute force is a threshold-based attack that generates hundreds of SIEM a
 | T+0:00 | Attacker launches Hydra: `hydra -l Administrator -P rockyou.txt rdp://192.168.10.10` |
 | T+0:00 | Rapid-fire RDP authentication attempts begin against DC01.SOC.LAB port 3389 |
 | T+0:00–T+1:00 | 14,344,399 password attempts queued; Hydra runs 4 parallel children |
-| T+0:05 | Wazuh rule 100031 fires: 10+ Event ID 4625 Logon Type 10 events within 60 seconds |
+
 | T+0:05 | Splunk failure count aggregation shows spike from 192.168.10.5 against Administrator |
 | T+1:00 | Attacker terminates Hydra after 60-second logging generation window |
 
@@ -61,7 +61,7 @@ Status: 0xC000006D (wrong password)
 
 `Logon Type 10` is the precise Windows identifier for Remote Desktop / Terminal Services authentication, distinguishing this from other network logon types.
 
-**Custom Wazuh detection rule (fired):**
+**Proposed Wazuh rule (not validated in this lab):**
 ```xml
 <!-- DETECTION: RDP Brute Force Pattern -->
 <rule id="100031" level="10">
@@ -75,7 +75,7 @@ Status: 0xC000006D (wrong password)
 </rule>
 ```
 
-The `<frequency>10</frequency>` + `<timeframe>60</timeframe>` combination creates a sliding-window threshold: Wazuh fires the alert only after 10 matching events occur within any 60-second window, preventing single-failed-logon noise from triggering the rule while catching a genuine brute force in near-real-time.
+The `<frequency>10</frequency>` + `<timeframe>60</timeframe>` elements express the intended threshold in this proposed rule. Because the rule was not validated in this lab, its actual matching and aggregation behaviour should be tested with `wazuh-logtest` and controlled event generation before describing it as operational.
 
 **Splunk SPL search for RDP brute force:**
 ```spl
@@ -89,7 +89,7 @@ index=main sourcetype=_json "data.win.system.eventID"=4625
 | sort - Failure_Count
 ```
 
-Expected result: `Administrator` from `192.168.10.5` with `Failure_Count` in the thousands, clearly distinguishable from any legitimate failed logon (which would generate 1-5 events at most).
+Observed in Splunk: a spike of Event ID 4625, Logon Type 10 failures from `192.168.10.5` against `Administrator`. The aggregation supports the RDP brute-force investigation; it does not establish that the proposed Wazuh rule fired.
 
 **Screenshot references:**
 
@@ -114,7 +114,7 @@ High volume TCP connection attempts to DC01.SOC.LAB (192.168.10.10) on port 3389
 | Tool | Hydra | Multi-threaded brute force; 4 parallel children |
 | Wordlist | rockyou.txt | 14,344,399 passwords |
 | Detection event | Event ID 4625, Logon Type 10 | RDP-specific failure indicator |
-| Detection threshold | 10 failures / 60 seconds | Wazuh rule 100031 |
+| Proposed detection threshold | 10 failures / 60 seconds | Wazuh rule 100031; proposed, not validated in this lab |
 
 ## 7. Root Cause
 
@@ -137,6 +137,6 @@ A successful RDP brute force against the domain controller's Administrator accou
 
 ## 10. Lessons Learned
 
-This investigation is intentionally contrasted with AS-REP Roasting (AD-04) to illustrate the signal-to-noise tradeoff in attack detection. AS-REP Roasting generates a single, quiet, successful event that is easy to miss without a targeted detection rule. An RDP brute force generates thousands of noisy events in seconds and is detectable but only if the SIEM is collecting Logon Type 10 failures and has a threshold alert configured. A SIEM that collects events but has no tuned rules is as blind as one with no collection at all.
+This investigation is intentionally contrasted with AS-REP Roasting (AD-04) to illustrate the signal-to-noise tradeoff in attack detection. AS-REP Roasting generates a single, quiet, successful event that is easy to miss without a targeted detection rule. An RDP brute force generates thousands of noisy events in seconds and is detectable but only if the SIEM is collecting Logon Type 10 failures and has a threshold alert configured. A SIEM that collects events still needs tested, tuned detection logic to generate reliable alerts.
 
 The threshold-based detection (10 failures in 60 seconds) also introduces a design decision: too low a threshold creates alert fatigue from legitimate failed logins; too high a threshold and a slow, distributed brute force slips through. In a real environment, this rule would be tuned with a baseline of normal failed logon rates per host, and a separate low-frequency spray detection rule would complement it.
