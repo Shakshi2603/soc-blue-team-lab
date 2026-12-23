@@ -10,7 +10,7 @@ A hands-on blue-team home lab documenting controlled attack simulations, securit
 - **Windows domain:** `SOC.LAB`
 - **Monitoring and analysis:** Wazuh, Splunk, Windows Security logs, Sysmon, Wireshark/tcpdump
 - **Cloud-SIEM learning:** KQL query examples are included; end-to-end Microsoft Sentinel ingestion is not claimed as complete in this repository
-- **Detection content:** Custom Wazuh rules and experimental Sigma rules
+- **Detection content:** Existing Wazuh local rules, proposed-but-unvalidated AD rules, and experimental Sigma rules
 - **Documentation:** Investigation reports, evidence screenshots, architecture notes, and query/script examples
 
 ## Lab architecture
@@ -49,7 +49,7 @@ See the [Active Directory investigation index](ActiveDirectory/README.md).
 
 ### Detection content
 
-- [Wazuh local rules](rules/wazuh/local_rules.xml)
+- [Wazuh local rules and proposed AD detection logic](rules/wazuh/local_rules.xml) (rules 100030 and 100031 are explicitly labelled proposed and were not validated in this lab)
 - [Sigma - Linux](rules/sigma/linux/)
 
 The Sigma rules are marked experimental. Their log-source assumptions and field mappings should be validated against the target data source before operational use.
