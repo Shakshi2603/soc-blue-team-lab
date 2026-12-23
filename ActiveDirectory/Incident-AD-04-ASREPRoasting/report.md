@@ -12,7 +12,7 @@
 
 A simulated attacker exploited a Kerberos pre-authentication misconfiguration on the `jsmith` account (`DoesNotRequirePreAuth = True`) to request an AS-REP ticket from the domain controller without supplying any credentials. The returned ticket is encrypted with the user's password hash, making it crackable offline. Using Impacket's `GetNPUsers` tool and Hashcat (mode 18200), the attacker extracted the `$krb5asrep$23$...` hash for `jsmith@SOC.LAB` and recovered the plaintext password `<LAB_PASSWORD_REDACTED>` in under 10 seconds against `rockyou.txt`.
 
-AS-REP Roasting is distinct from Kerberoasting (AD-03) in a critical way: it requires **zero prior credentials**. An unauthenticated attacker with network access to the domain controller on port 88 can enumerate vulnerable accounts and extract crackable hashes without ever authenticating to the domain. Detection centers on Event ID 4768 (Kerberos TGT Request) with `preAuthType = 0`, which is the precise indicator that pre-authentication was skipped - a custom Wazuh rule (ID 100030) and a Splunk SPL hunt were deployed to catch this.
+AS-REP Roasting is distinct from Kerberoasting (AD-03) in a critical way: it requires **zero prior credentials**. An unauthenticated attacker with network access to the domain controller on port 88 can enumerate vulnerable accounts and extract crackable hashes without ever authenticating to the domain. Detection and investigation centered on Event ID 4768 (Kerberos TGT Request) with `preAuthType = 0`, indicating that pre-authentication was not used for the request. The event was investigated in Splunk; the proposed Wazuh rule shown below was not validated as an active alert in this lab.
 
 ## 2. Timeline of Events
 
@@ -23,7 +23,7 @@ AS-REP Roasting is distinct from Kerberoasting (AD-03) in a critical way: it req
 | T+0:00 | `impacket-GetNPUsers SOC.LAB/ -usersfile users.txt -dc-ip 192.168.10.10 -no-pass` executes |
 | T+0:00 | DC01 returns AS-REP encrypted with jsmith's password hash - no credential check performed |
 | T+0:00 | Hash saved to `asrep.hash` in `$krb5asrep$23$jsmith@SOC.LAB:...` format |
-| T+0:00 | Wazuh rule 100030 fires: Event ID 4768 with preAuthType 0 detected |
+
 | T+0:09 | `hashcat -m 18200 asrep.hash /usr/share/wordlists/rockyou.txt` recovers: `<LAB_PASSWORD_REDACTED>` |
 | T+0:09 | Hash cracked at 74.83% through rockyou.txt (10.7M of 14.3M candidates processed) |
 
@@ -77,9 +77,9 @@ jsmith : <LAB_PASSWORD_REDACTED>
 
 **Event ID 4768 - Kerberos TGT Request with Pre-Auth Type 0:**
 
-The critical detection field is `preAuthType = 0`, meaning no pre-authentication was required or provided. In a correctly configured domain, this field should always be `2` (encrypted timestamp) for user accounts.
+The critical detection field is `preAuthType = 0`, meaning no pre-authentication was required or provided. For ordinary user accounts using standard Kerberos pre-authentication, a value such as `2` (encrypted timestamp) is typical; investigate exceptions in account and environment context.
 
-**Custom Wazuh detection rule (fired):**
+**Proposed Wazuh rule (not validated in this lab):**
 ```xml
 <!-- DETECTION: AS-REP Roasting Anomaly -->
 <rule id="100030" level="10">
@@ -104,7 +104,7 @@ index=main sourcetype=_json "data.win.system.eventID"=4768
          data.win.eventdata.ipAddress as SourceIP
 ```
 
-Expected result: `jsmith` from `192.168.10.5` with `preAuthType = 0` : the exact AS-REP Roasting fingerprint.
+Observed in Splunk: a TGT request for `jsmith` with `preAuthType = 0`. The event is a useful indicator of a no-pre-authentication request, but is not proof of offline cracking by itself. I correlated it with the lab configuration and the attack-side evidence.
 
 **Screenshot references:**
 
@@ -133,7 +133,7 @@ A single Kerberos AS-REQ/AS-REP exchange occurred on TCP/UDP port 88 between 192
 
 ## 7. Root Cause
 
-The `jsmith` account was explicitly configured with `DoesNotRequirePreAuth = True`, disabling the Kerberos pre-authentication requirement. This is a deliberate configuration change (not a default) that should never be applied to standard user accounts - it exists for legacy application compatibility only, and its use on any account should be treated as a security exception requiring explicit business justification and compensating controls.
+The report documents that the `jsmith` account was configured with `DoesNotRequirePreAuth = True` using PowerShell on DC01. The current repository evidence set does not include a separate screenshot or exported command output showing the account flag, so this configuration is documented as a lab setup step rather than independently evidenced by an attached artefact. This is a deliberate configuration change (not a default) that should never be applied to standard user accounts - it exists for legacy application compatibility only, and its use on any account should be treated as a security exception requiring explicit business justification and compensating controls.
 
 ## 8. Impact Assessment
 
@@ -145,12 +145,12 @@ The attack recovered valid domain credentials (`jsmith : <LAB_PASSWORD_REDACTED>
 
 1. **Audit and remediate all accounts with `DoesNotRequirePreAuth = True`** immediately. Run `Get-ADUser -Filter {DoesNotRequirePreAuth -eq $true} -Properties DoesNotRequirePreAuth` to enumerate them. There should be zero user accounts with this flag set in a modern domain.
 2. **Enforce AES encryption for Kerberos** domain-wide (`msDS-SupportedEncryptionTypes`). AES-encrypted AS-REP hashes are crackable in principle but orders of magnitude slower than RC4 - a strong password policy becomes much more effective as a compensating control.
-3. **Deploy Wazuh rule 100030** (see Log Evidence section) or equivalent to alert on any 4768 event with `preAuthType = 0` from a non-machine account.
+3. **Consider implementing and validating the proposed Wazuh rule 100030** (see Log Evidence section), or equivalent logic, to alert on 4768 events with `preAuthType = 0` from non-machine accounts.
 4. **Enable fine-grained audit policy** for Kerberos Service Ticket Operations on all domain controllers to ensure 4768 events are generated and forwarded to the SIEM.
 5. **Enforce strong password policy** for all accounts - a 15+ character random password with complexity requirements makes offline cracking impractical even if an AS-REP hash is extracted.
 
 ## 10. Lessons Learned
 
-The most striking aspect of AS-REP Roasting is what it doesn't require: no domain credentials, no foothold, no exploitation. It is a pure misconfiguration attack where the administrator has voluntarily removed a security control. This makes it almost impossible to prevent through network controls alone - the DC is behaving correctly according to its configuration. Detection must therefore happen at the event level (4768 + preAuthType=0), and prevention happens at configuration management (no account should carry `DONT_REQ_PREAUTH` without an explicit, documented, time-bounded exception).
+The most striking aspect of AS-REP Roasting is what it doesn't require: no domain credentials, no foothold, no exploitation. It is a pure misconfiguration attack where the administrator has voluntarily removed a security control. This makes it almost impossible to prevent through network controls alone - the DC is behaving correctly according to its configuration. Detection can be supported by event-level monitoring (4768 + preAuthType=0), while prevention happens at configuration management (no account should carry `DONT_REQ_PREAUTH` without an explicit, documented, time-bounded exception).
 
 Comparing this with Kerberoasting (AD-03) is instructive: Kerberoasting requires valid credentials to request a TGS, whereas AS-REP Roasting requires nothing. From a defender's perspective this makes AS-REP Roasting the higher-priority misconfiguration to fix - the blast radius begins at the network perimeter, not at the credential theft stage.
