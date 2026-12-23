@@ -128,7 +128,7 @@ A single Kerberos AS-REQ/AS-REP exchange occurred on TCP/UDP port 88 between 192
 | Misconfiguration flag | `DONT_REQ_PREAUTH` | Set in UserAccountControl attribute |
 | Hash type | `$krb5asrep$23$` | Kerberos 5 AS-REP etype 23 (RC4-HMAC) |
 | Cracked password | <LAB_PASSWORD_REDACTED> | Recovered via Hashcat mode 18200 in 9s |
-| Detection event | Event ID 4768, preAuthType=0 | Fired Wazuh rule 100030 |
+| Detection event | Event ID 4768, preAuthType=0 | Observed and investigated in Splunk; proposed Wazuh rule 100030 not validated |
 | Credentials required | None | Attacker had zero prior domain access |
 
 ## 7. Root Cause
